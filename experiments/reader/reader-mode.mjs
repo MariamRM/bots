@@ -13,7 +13,7 @@ export function mentionMessage(prefix, users) {
   return { text, contentMetadata: { MENTION: JSON.stringify({ MENTIONEES: mentions }) } };
 }
 
-export function createReaderMode({ send, profile, now = Date.now, authorize, canMention = (id) => true }) {
+export function createReaderMode({ send, profile, now = Date.now, authorize, canMention = (id) => true, officialId = id => id }) {
   let group = '', owner = '', self = '', session;
   let generation = 0;
   let commands = [];
@@ -42,7 +42,8 @@ export function createReaderMode({ send, profile, now = Date.now, authorize, can
       // Activating the mode does not itself count as a read event.
       const anchor = message.id ?? sent?.id;
       if (!/^\d+$/.test(String(anchor))) throw new Error('Read anchor was not confirmed');
-      session = { started, anchor: String(anchor), users: new Map(), unlinked: new Set(), version };
+      session = { started, anchor: String(anchor), users: new Map(), unlinked: new Set(), version,
+        greetings: new Map(Object.entries(message.greetings || {})) };
       status.active = true; status.readers = 0; status.confirmed = false; status.unlinkedReaders = 0;
     } else if (action === 'list') {
       const users = session ? [...session.users.values()].slice(0, 20) : [];
@@ -69,7 +70,8 @@ export function createReaderMode({ send, profile, now = Date.now, authorize, can
     status.confirmed = true; status.readers = current.users.size;
     try { user.name = await profile(check.userId) || 'user'; } catch { /* An actual mention still identifies the reader. */ }
     if (session !== current || current.version !== generation) return;
-    try { await send(group, mentionMessage('Hey ', [user])); status.sentGreetings++; }
+    const greeting = current.greetings.get(officialId(user.id)) || 'Hey';
+    try { await send(group, mentionMessage(greeting + ' ', [user])); status.sentGreetings++; }
     catch { status.sendFailures++; }
   }
   return { configure, command, event, status };

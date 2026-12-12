@@ -4,9 +4,9 @@ A local LINEJS 3.3.2 connection receives private-client read notifications. Avi'
 
 ## Optional group guard
 
-Deploy the updated reader-link.js with Avi first. Start the local process below and select a test group containing both accounts. Click Start reader check. As owner or mini admin, send the displayed `/reader link CODE` alone in that group. Wait for Linked users. Send `/guard on`, check with `/guard status`, and stop with `/guard off`. Each controlling admin must pair. Seen mode is independent.
+Deploy the updated reader-link.js with Avi first. Start the local process below and select a test group containing both accounts. Click Select group. As owner or mini admin, send the displayed `/reader link CODE` alone in that group. Wait for Linked users. Send `/guard on`, check with `/guard status`, and stop with `/guard off`. Each controlling admin must pair. Seen mode is independent.
 
-While connected, the second account watches for removal, invitation and settings events. Avi posts a group alert at most once per category per minute. Try changing the test group name and restoring it. Event delivery depends on the unofficial client. No automatic kicks, invitations or reversals. Stopping, restarting or selecting another group resets guard.
+While connected, the second account watches for removal, invitation and settings events. Avi posts a group alert at most once per category per minute. Try changing the test group name and restoring it. Event delivery depends on the unofficial client. No automatic kicks, invitations or reversals. Repeat pairing and /guard on in each group. Switching groups leaves previous guards running and resets only the reader. Stop all groups or restart to clear every guard.
 
 From the repository root:
 
@@ -15,7 +15,7 @@ npm install --prefix experiments/reader
 npm start --prefix experiments/reader
 ```
 
-Open the localhost URL, log in with the reader account by QR, select a group containing Avi, and click Start reader check. Send commands from your Avi owner or mini-admin account in that group:
+Open the localhost URL, log in with the reader account by QR, select a group containing Avi, and click Select group. Send commands from your Avi owner or mini-admin account in that group:
 
 - Copy the `/reader link CODE` command displayed after selecting the group. Add a real `@person` mention to link each reader once per local session. Wait for Avi's `Linked users` confirmation.
 - `/avi seen on`: Avi sends the opening message and starts a reader session.

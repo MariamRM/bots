@@ -39,3 +39,24 @@ export function createGuard(send, now = Date.now) {
     }
   };
 }
+export function createGroupGuards(makeBridge) {
+  const groups = new Map();
+  return {
+    select(id) {
+      if (!groups.has(id)) {
+        const bridge = makeBridge();
+        groups.set(id, { bridge, guard: createGuard(bridge.send), started: Date.now() });
+      }
+      return groups.get(id);
+    },
+    get(id) { return groups.get(id); },
+    async event(op) { await groups.get(op.param1)?.guard.event(op); },
+    stop() {
+      for (const { bridge, guard } of groups.values()) {
+        bridge.reset();
+        guard.reset();
+      }
+      groups.clear();
+    }
+  };
+}

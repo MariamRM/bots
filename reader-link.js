@@ -68,6 +68,9 @@ function createReaderLink({ deno = globalThis.Deno, env = process.env, now = Dat
       if (!value || value.expires <= now()) return null;
       // Recheck roles on each request; a cached observation does not preserve admin privileges.
       const authorized = owner(value.userId) || await admins.isAdmin(value.groupId, value.userId);
+      if (authorized && value.action === 'on' && admins.greetings) {
+        return { ...value, authorized, greetings: await admins.greetings(value.groupId) };
+      }
       return { ...value, authorized };
     }
   };

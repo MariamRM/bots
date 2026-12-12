@@ -25,6 +25,9 @@ Bot admins, inside their assigned group:
 Owner, in a private chat with the bot:
 /avi groups — groups recently observed by this instance
 Main owner, inside a group:
+/avi greet @person Welcome 💜 — send now
+/avi greet set @person Welcome 💜 — save for future Seen sessions
+/avi greet remove @person — restore Hey
 /avi admin add @person — appoint a mini admin for this group
 /avi admin remove @person — revoke mini-admin access
 /avi admins — list mini admins and instructions
@@ -140,6 +143,32 @@ function createModeration({ reply, api, env = process.env, now = Date.now, seenS
       if (!allowCommand()) return;
       const name = (command[1] || 'help').toLowerCase();
       if (name === 'help') return say(HELP);
+      if (name === 'greet') {
+        if (!mainOwner || !group) return say('Only the main owner can use greetings inside a group.');
+        const id = target(event);
+        const mentions = event.message.mention?.mentionees || [];
+        const { index, length } = mentions[0] || {};
+        const prefix = text.slice(0, index).trim().match(/^\/avi\s+greet(?:\s+(set|remove))?$/i);
+        if (!id || mentions.length !== 1 || !Number.isInteger(index) || !Number.isInteger(length) ||
+            index < 0 || length < 1 || index + length > text.length || !prefix)
+          return say('Select one real LINE mention. Try /avi greet @person Welcome 💜');
+        const action = prefix[1]?.toLowerCase();
+        const greeting = text.slice(index + length).trim();
+        if (action === 'remove' ? greeting.length > 0 : !greeting || greeting.length > 160)
+          return say('Use /avi greet remove @person or add a greeting of up to 160 characters after the mention.');
+        if (action !== 'remove') {
+          try { await api(`/group/${encodeURIComponent(groupId)}/member/${encodeURIComponent(id)}`); }
+          catch { return say('Could not verify this group member. Try again.'); }
+        }
+        if (!action) return say({
+          type: 'textV2', text: greeting.replaceAll('{', '{{').replaceAll('}', '}}') + ' {member}',
+          substitution: { member: { type: 'mention', mentionee: { type: 'user', userId: id } } }
+        });
+        try { await seenStore.setGreeting(groupId, id, greeting); }
+        catch { return say('Could not save. Check shared storage and the 60 greetings per group limit.'); }
+        return say(action === 'remove' ? 'Default greeting restored for the next Seen session.' :
+          'Greeting saved for this group. It starts next Seen session for that linked reader.');
+      }
       if (name === 'id') return say(`Your user ID: ${userId}${groupId ? `\nGroup ID: ${groupId}` : ''}`);
       if (name === 'claim') return say(mainOwner ? '🛡 You are Avi\'s main owner in all groups. Use /avi admin in a group. Only you can appoint or remove mini admins.' : 'Only Avi\'s configured main owner can claim owner access. Ask the main owner to appoint you as a mini admin.');
       if (name === 'groups') {

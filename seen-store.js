@@ -34,6 +34,16 @@ function createSeenStore({ env = process.env, deno = globalThis.Deno } = {}) {
     throw new Error('Seen Mode is busy. Please try again.');
   }
   return {
+    async greetings(groupId) { return (await read(groupId, 'greetings')).value?.items || {}; },
+    setGreeting(groupId, userId, text) {
+      return update(groupId, value => {
+        const items = { ...value?.items };
+        if (text) items[userId] = text;
+        else delete items[userId];
+        if (Object.keys(items).length > 60) throw new Error('Greeting limit reached');
+        return { next: { items }, result: true };
+      }, 'greetings');
+    },
     async adminIds(groupId) { return (await read(groupId, 'mini-admins')).value?.ids || []; },
     async isAdmin(groupId, userId) { return ((await read(groupId, 'mini-admins')).value?.ids || []).includes(userId); },
     grantAdmin(groupId, userId) {

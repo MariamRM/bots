@@ -300,3 +300,37 @@ test('admin greeting still works and reader menu explains companion commands', a
   const actions = f.replies.at(-1).contents.body.contents.filter(x => x.type === 'button').map(x => x.action.text);
   assert.deepEqual(actions, ['/avi seen on', '/avi seen off', '/avi seen list']);
 });
+test('only owner sends or saves personal greetings, scoped to a group and linked reader', async () => {
+  const seenStore = require('../seen-store').createSeenStore({ env: {} });
+  const f = setup({ seenStore });
+  async function greet(text, sender = owner) {
+    const e = f.event(text, sender, groupA, member);
+    Object.assign(e.message.mention.mentionees[0], { index: text.indexOf('@Member'), length: 7 });
+    await f.bot.handle(e);
+    return f.replies.at(-1);
+  }
+  for (const sender of [member, admin]) assert.match(await greet('/avi greet set @Member No', sender), /Only/);
+  assert.deepEqual(await seenStore.greetings(groupA), {});
+  const msg = await greet('/avi greet @Member Hi {friend}');
+  assert.equal(msg.text, 'Hi {{friend}} {member}');
+  assert.equal(msg.substitution.member.mentionee.userId, member);
+  await greet('/avi greet set @Member هلا 💜');
+  assert.deepEqual(await seenStore.greetings(groupB), {});
+  const links = require('../reader-link').createReaderLink({ env: {}, admins: seenStore, owner: id => id === owner });
+  const event = f.event('/avi seen on', owner);
+  event.message.id = '123';
+  await links.observe(event);
+  const observed = await links.resolve('123');
+  assert.equal(observed.greetings[member], 'هلا 💜');
+  const { createReaderMode } = await import('../experiments/reader/reader-mode.mjs');
+  const sent = [];
+  const mode = createReaderMode({ profile: async () => 'Name', now: () => 1,
+    officialId: id => id === 'local-member' ? member : admin, send: async (_, m) => sent.push(m.text) });
+  mode.configure('g', 'me', 'bot');
+  await mode.command({ from: 'me', to: 'g', id: '1', text: '/avi seen on', greetings: observed.greetings });
+  for (const param2 of ['local-member', 'local-member', 'other'])
+    await mode.event({ type: 55, param1: 'g', param2, param3: '2', createdTime: 2 });
+  assert.deepEqual(sent.slice(1), ['هلا 💜 @Name', 'Hey @Name']);
+  await greet('/avi greet remove @Member');
+  assert.deepEqual(await seenStore.greetings(groupA), {});
+});
