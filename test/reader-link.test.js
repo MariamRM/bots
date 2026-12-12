@@ -111,3 +111,44 @@ test('Avi bridge routes a real read greeting through official push, never a writ
   assert.equal(calls[2].body.to, group);
   assert.equal(calls[2].body.messages[0].substitution.reader0.mentionee.userId, reader);
 });
+test('guard alerts require pairing and admin authorization, filter events and reset', async () => {
+  const { createGuard } = await import('../experiments/reader/guard.mjs');
+  const { createAviBridge } = await import('../experiments/reader/avi-bridge.mjs');
+  let authorized = true, time = 1000;
+  const store = createReaderLink({ env: {}, owner: () => authorized, admins: { isAdmin: async () => false } });
+  const sent = [];
+  const bridge = createAviBridge({ token: 'test', baseUrl: 'https://example.test',
+    request: async (_, options) => Response.json(await store.resolve(JSON.parse(options.body).messageId)) });
+  const guard = createGuard(m => sent.push(m.text), () => time);
+  async function command(text) {
+    await store.observe(event(text));
+    const result = await bridge.observe({ id: '123', from: 'admin', text });
+    if (result.action !== 'link') await guard.command('local', result);
+  }
+  await command(bridge.status.pairCommand);
+  authorized = false;
+  await command('/guard on');
+  assert.equal(guard.enabled, false);
+  authorized = true;
+  await command('/guard on');
+  await command('/guard status');
+  const op = { type: 133, param1: 'local', createdTime: time };
+  await guard.event({ ...op, param1: 'other' });
+  await guard.event({ ...op, createdTime: 999 });
+  await guard.event({ ...op, type: 55 });
+  assert.equal(sent.length, 2);
+  await guard.event(op);
+  await guard.event({ ...op, type: 'NOTIFIED_KICKOUT_FROM_GROUP' });
+  assert.match(sent[2], /removal/);
+  await guard.event({ ...op, type: 124 });
+  await guard.event({ ...op, type: 122 });
+  assert.equal(sent.length, 5);
+  time += 60000;
+  await guard.event({ ...op, createdTime: time });
+  assert.equal(sent.length, 6);
+  await command('/guard off');
+  assert.equal(guard.enabled, false);
+  await command('/guard on');
+  guard.reset();
+  assert.equal(guard.enabled, false);
+});

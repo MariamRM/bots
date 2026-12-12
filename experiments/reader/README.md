@@ -2,6 +2,12 @@
 
 A local LINEJS 3.3.2 connection receives private-client read notifications. Avi's Official Account sends greetings through the official push API with textV2 mentions. The read source remains unofficial; this is not a claim of LINE approval or reliable support. The root `.env` must contain the same Avi channel access token as Deno Deploy. Deno Deploy must run the updated webhook with Deno KV attached and `SEEN_STORAGE=deno-kv`. The channel secret is still needed by the official webhook, but not by this local bridge.
 
+## Optional group guard
+
+Deploy the updated reader-link.js with Avi first. Start the local process below and select a test group containing both accounts. Click Start reader check. As owner or mini admin, send the displayed `/reader link CODE` alone in that group. Wait for Linked users. Send `/guard on`, check with `/guard status`, and stop with `/guard off`. Each controlling admin must pair. Seen mode is independent.
+
+While connected, the second account watches for removal, invitation and settings events. Avi posts a group alert at most once per category per minute. Try changing the test group name and restoring it. Event delivery depends on the unofficial client. No automatic kicks, invitations or reversals. Stopping, restarting or selecting another group resets guard.
+
 From the repository root:
 
 ```powershell

@@ -22,14 +22,14 @@ function createReaderLink({ deno = globalThis.Deno, env = process.env, now = Dat
   }
   return {
     async observe(event) {
-      // Only explicit reader commands are indexed. Never store conversation text.
+      const guard = /^\/guard\s+(on|off|status)$/i.exec(event?.message?.text || '');
       if (event?.type !== 'message' || event.source?.type !== 'group' || event.message?.type !== 'text' ||
-          !/^(?:\/reader|\/avi\s+seen)\s+(on|off|status|list|link)(?:\s|$)/i.test(event.message.text || '') ||
+          (!guard && !/^(?:\/reader|\/avi\s+seen)\s+(on|off|status|list|link)(?:\s|$)/i.test(event.message.text || '')) ||
           !/^\d{1,30}$/.test(event.message.id || '') || !event.source.userId) return;
       const value = {
         messageId: event.message.id, groupId: event.source.groupId, userId: event.source.userId,
         timestamp: Number(event.timestamp), commandHash: createHash('sha256').update(event.message.text).digest('hex'),
-        action: event.message.text.match(/^(?:\/reader|\/avi\s+seen)\s+(on|off|status|list|link)(?:\s|$)/i)[1].toLowerCase(),
+        action: guard ? 'guard-' + guard[1].toLowerCase() : event.message.text.match(/^(?:\/reader|\/avi\s+seen)\s+(on|off|status|list|link)(?:\s|$)/i)[1].toLowerCase(),
         mentions: (event.message.mention?.mentionees || []).filter(m => m.type === 'user' && m.userId)
           .slice(0, 20).map(m => ({ index: m.index, length: m.length, userId: m.userId })),
         expires: now() + TTL

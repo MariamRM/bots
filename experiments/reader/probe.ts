@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { inspectRead } from './event-check.mjs';
 import { createReaderMode } from './reader-mode.mjs';
 import { createAviBridge } from './avi-bridge.mjs';
+import { createGuard } from './guard.mjs';
 import { parse } from 'npm:dotenv@17.4.2';
 
 // Credentials stay in the local process; the browser never receives them.
@@ -11,6 +12,7 @@ if (!credentials.CHANNEL_ACCESS_TOKEN) throw new Error('Configure the local .env
 const bridge = createAviBridge({ token: credentials.CHANNEL_ACCESS_TOKEN,
   baseUrl: 'https://bots-63.mariamrm.deno.net' });
 const key = crypto.randomUUID();
+const guard = createGuard(bridge.send);
 let client: Client | undefined;
 let busy = false;
 let selected = '';
@@ -73,7 +75,9 @@ async function login() {
                 const message = await client!.base.e2ee.decryptE2EEMessage(op.message);
                 const observation = await bridge.observe(message);
                 if (observation) {
-                  if (observation.action === 'link') {
+                  if (observation.action.startsWith('guard-')) {
+                    await guard.command(selected, observation);
+                  } else if (observation.action === 'link') {
                     state.status = `Avi identity links: ${bridge.identity.size}. Now use /avi seen on and open its message without typing.`;
                     if (observation.authorized) await bridge.send({ text: `Linked users: ${bridge.identity.size}` });
                   } else {
@@ -84,6 +88,8 @@ async function login() {
               } catch { state.status = bridge.status.lastError || 'Reader command or identity linking failed. No greeting was confirmed.'; }
             }
           }
+          try { await guard.event(op); }
+          catch { state.status = bridge.status.lastError || 'Guard alert delivery failed.'; }
           await readerMode.event(op);
           const check = inspectRead(op, selected, since);
           if (check.result !== 'reader') {
@@ -108,6 +114,7 @@ const html = `<!doctype html><html><meta charset="utf-8"><title>Avi reader test<
 <h1>Avi reader bridge</h1><p>Avi sends greetings from verified read notifications. Keep this local process running.</p>
 <button id="login">Log in with the new account</button><p id="status"></p><p id="account"></p><img id="qr" hidden><p id="pin"></p>
 <select id="groups"><option value="">Select your test group</option></select><br><button id="start">Start reader check</button><button id="stop">Stop check</button>
+<p>Guard alerts only? After Start, send the pairing command as an Avi admin without a mention. Then use <b>/guard on</b>, <b>/guard status</b> or <b>/guard off</b>. Changing groups stops alerts. Unofficial login risks account suspension.</p>
 <p>After selecting your group, copy this pairing command. Add a real LINE @mention after the code and send it from your Avi admin account.</p><input id="pair" readonly style="width:100%;font:16px monospace;padding:10px"><button id="copy">Copy pairing command</button>
 <ol><li>Log in with the reader account, select a group containing Avi, and press Start reader check.</li><li>Send the pairing command above with <b>@person</b>, selecting a real LINE mention. Repeat with other people you want Avi to mention once per local login. Avi should confirm Linked users.</li><li>Send <b>/avi seen on</b> as an Avi admin. Avi must reply with Seen Mode enabled.</li><li>Have a linked person open that new message without typing. If their read event arrives, Avi sends <b>Hey @Name</b> once.</li><li>Use <b>/avi seen list</b>, <b>/avi seen status</b>, or <b>/avi seen off</b> as an Avi admin.</li></ol>
 <p>The logged-in reader account cannot detect its own reads. Other linked accounts, including the admin who enables the mode, are eligible. This bridge is experimental until Avi's greeting is confirmed in a live test.</p>
@@ -133,11 +140,12 @@ Deno.serve({ hostname: '127.0.0.1', port: 8788, onListen() { console.log(`Open h
   else if (url.pathname === root+'start') {
     const body = await req.json().catch(() => ({}));
     if (!client || !state.groups.some(g => g.id === body.id)) return new Response('Select a group first', { status: 400 });
+    guard.reset();
     selected = body.id; since = Date.now(); readers.clear(); state.reads = [];
     readerMode.configure(selected, selfId, selfId); handledMessages.clear(); bridge.reset();
     diagnostics.selectedGroupEvents = 0;
     state.status = 'Group selected. Copy the pairing command below, add a real @mention, and send it from your Avi admin account.';
-  } else if (url.pathname === root+'stop') { selected = ''; readerMode.configure('', '', ''); bridge.reset(); state.status = 'Reader check stopped.'; }
+  } else if (url.pathname === root+'stop') { guard.reset(); selected = ''; readerMode.configure('', '', ''); bridge.reset(); state.status = 'Reader check stopped.'; }
   else return new Response('Not found', { status: 404 });
   return new Response('OK', { headers });
 });
