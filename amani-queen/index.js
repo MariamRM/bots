@@ -11,10 +11,16 @@ const PORT = process.env.PORT || 3001;
 const CHANNEL_ACCESS_TOKEN = process.env.CHANNEL_ACCESS_TOKEN;
 const CHANNEL_SECRET = process.env.CHANNEL_SECRET;
 
-for (const [name, value] of Object.entries({ CHANNEL_ACCESS_TOKEN, CHANNEL_SECRET })) {
-  if (!value || /^YOUR_/i.test(value)) {
-    throw new Error(`Set ${name} in .env locally or in Deno Deploy environment secrets.`);
-  }
+const missing = Object.entries({ CHANNEL_ACCESS_TOKEN, CHANNEL_SECRET })
+  .filter(([, value]) => !value?.trim() || /^YOUR_/i.test(value.trim()))
+  .map(([name]) => name);
+if (missing.length) {
+  const preview = process.env.DENO_DEPLOY === 'true' &&
+    /^(preview|git-branch)\/.+/.test(process.env.DENO_TIMELINE || '');
+  if (!preview) throw new Error(`Missing required LINE secrets: ${missing.join(', ')}`);
+  // Deno warms up previews even when LINE credentials are production-only.
+  app.get('/', (_req, res) => res.send('Amani Queen preview. LINE is disabled.'));
+  app.use((_req, res) => res.sendStatus(503));
 }
 
 const { createModeration } = require('./moderation');

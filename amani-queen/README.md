@@ -2,7 +2,7 @@
 
 1. Create a separate LINE Official Account named Amani Queen. Enable Messaging API under the existing Avi Bots provider so the same owner ID works.
 2. Create a separate Deno Deploy app. If deploying from the bots repository, select the amani-queen directory. Use index.js and npm ci. Attach a new Deno KV database.
-3. Set CHANNEL_SECRET and CHANNEL_ACCESS_TOKEN as secrets from the new channel only. Use SEEN_STORAGE=deno-kv. Supply runtime settings for Production and Preview, using separate test credentials in Preview.
+3. Set CHANNEL_SECRET and CHANNEL_ACCESS_TOKEN as Production secrets from the new channel only. Use SEEN_STORAGE=deno-kv. Without separate test credentials, preview and branch deployments serve only a health page and reject LINE requests.
 4. In LINE, verify the new app's HTTPS URL ending in /webhook. Enable webhooks and group chats. Disable automatic replies. Test /amani help and /amani claim in a group without another official account.
 5. For the optional PC companion, copy .env.example to .env in this directory. Set BOT_BASIC_ID including @ and BOT_BASE_URL to the new HTTPS origin without a trailing slash. Fill in the new channel credentials privately. Run npm start --prefix experiments/reader from this folder. See [the companion guide](experiments/reader/README.md) for pairing and risks. Automatic removal starts disabled.
 
