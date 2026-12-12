@@ -25,6 +25,7 @@ Bot admins, inside their assigned group:
 Owner, in a private chat with the bot:
 /amani groups — groups recently observed by this instance
 Main owner, inside a group:
+/amani raid on|status|off — private raid alerts and test on activation
 /amani greet @person Welcome 💜 — send now
 /amani greet set @person Welcome 💜 — save for future Seen sessions
 /amani greet remove @person — restore Hey
@@ -37,7 +38,8 @@ Only the main owner can appoint/remove mini admins. Mini admins cannot grant acc
 Warnings/activity are temporary and separate for each group and server instance.
 Amani Queen cannot kick/invite users, change join links, appoint LINE admins, read private chats between others, or show online/read status.`;
 
-function createModeration({ reply, api, env = process.env, now = Date.now, seenStore = createSeenStore({ env }), adminStore = seenStore, isMainOwner = trustedOwner }) {
+function createModeration({ reply, api, push, env = process.env, now = Date.now, seenStore = createSeenStore({ env }), adminStore = seenStore, isMainOwner = trustedOwner }) {
+  const raid = require('./raid').createRaidWatch({ store: seenStore, push, now, api, isMainOwner });
   const words = (env.BLOCKED_WORDS ?? 'badword1,badword2').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
   const domains = (env.BLOCKED_DOMAINS ?? 'scam.com,badsite.com').split(',').map(x => x.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean);
   const groups = new Map();
@@ -77,6 +79,10 @@ function createModeration({ reply, api, env = process.env, now = Date.now, seenS
     const say = message => event.replyToken ? reply(event.replyToken, typeof message === 'string' ? message.slice(0, 4900) : message) : Promise.resolve();
     let group;
     if (groupId) {
+      if (push && (['memberJoined', 'memberLeft', 'leave'].includes(event.type) ||
+          (event.type === 'message' && event.message?.type === 'text' && /^\s*\.kickall\s*$/i.test(event.message.text)))) {
+        try { await raid.observe(groupId, event); } catch { console.error('Raid monitoring failed. Check KV and LINE push delivery.'); }
+      }
       if (event.type === 'leave') {
         groups.delete(groupId);
         try { await seenStore.stop(groupId); } catch { console.error('Could not close Seen session after leaving group'); }
@@ -143,6 +149,11 @@ function createModeration({ reply, api, env = process.env, now = Date.now, seenS
       if (!allowCommand()) return;
       const name = (command[1] || 'help').toLowerCase();
       if (name === 'help') return say(HELP);
+      if (name === 'raid') {
+        const action = text.trim().split(/\s+/).slice(2).join(' ').toLowerCase();
+        if (!['on', 'off', 'status'].includes(action)) return say('Try /amani raid on, status or off.');
+        return say(await raid.configure(groupId, userId, action));
+      }
       if (name === 'greet') {
         if (!mainOwner || !group) return say('Only the main owner can use greetings inside a group.');
         const id = target(event);

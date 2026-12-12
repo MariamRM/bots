@@ -24,7 +24,16 @@ if (missing.length) {
 const { createModeration } = require('./moderation');
 const roles = require('./seen-store').createSeenStore();
 const { isMainOwner } = require('./owner');
-const moderation = createModeration({ reply: replyMessage, api: lineApi, seenStore: roles });
+const moderation = createModeration({ reply: replyMessage, api: lineApi, seenStore: roles, push: pushAlert });
+
+async function pushAlert(to, text) {
+  const response = await fetch('https://api.line.me/v2/bot/message/push', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CHANNEL_ACCESS_TOKEN },
+    body: JSON.stringify({ to, messages: [{ type: 'text', text }] })
+  });
+  if (!response.ok) throw new Error('LINE push rejected');
+}
 const { createReaderLink, validRequest } = require('./reader-link');
 const readerLink = createReaderLink();
 
@@ -106,6 +115,7 @@ app.post(
 );
 
 app.get("/", (req, res) => {
+  res.set('X-Raid-Alerts-Version', '1');
   res.send("Amani Queen Protection Bot is running ✅");
 });
 

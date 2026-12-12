@@ -34,6 +34,7 @@ function createSeenStore({ env = process.env, deno = globalThis.Deno } = {}) {
     throw new Error('Seen Mode is busy. Please try again.');
   }
   return {
+    raidState(groupId, change) { return update(groupId, change, 'raid'); },
     async greetings(groupId) { return (await read(groupId, 'greetings')).value?.items || {}; },
     setGreeting(groupId, userId, text) {
       return update(groupId, value => {
