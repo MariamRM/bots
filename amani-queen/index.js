@@ -8,18 +8,16 @@ const crypto = require("crypto");
 const app = express();
 
 const PORT = process.env.PORT || 3001;
-const CHANNEL_ACCESS_TOKEN = process.env.CHANNEL_ACCESS_TOKEN;
-const CHANNEL_SECRET = process.env.CHANNEL_SECRET;
+const CHANNEL_ACCESS_TOKEN = process.env.CHANNEL_ACCESS_TOKEN?.trim();
+const CHANNEL_SECRET = process.env.CHANNEL_SECRET?.trim();
 
 const missing = Object.entries({ CHANNEL_ACCESS_TOKEN, CHANNEL_SECRET })
   .filter(([, value]) => !value?.trim() || /^YOUR_/i.test(value.trim()))
   .map(([name]) => name);
 if (missing.length) {
-  const preview = process.env.DENO_DEPLOY === 'true' &&
-    /^(preview|git-branch)\/.+/.test(process.env.DENO_TIMELINE || '');
-  if (!preview) throw new Error(`Missing required LINE secrets: ${missing.join(', ')}`);
-  // Deno warms up previews even when LINE credentials are production-only.
-  app.get('/', (_req, res) => res.send('Amani Queen preview. LINE is disabled.'));
+  // Warm-up can run without timeline metadata or production credentials.
+  console.warn('LINE is disabled. Missing settings:', missing.join(', '));
+  app.get('/', (_req, res) => res.send('Amani Queen started. LINE is disabled. Check the deployment settings.'));
   app.use((_req, res) => res.sendStatus(503));
 }
 
@@ -139,7 +137,7 @@ async function replyMessage(replyToken, text) {
 
 if (require.main === module) {
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Amani Queen Protection Bot started on port ${PORT}`);
+    console.log(`Amani Queen HTTP server listening on port ${PORT}`);
   });
 }
 

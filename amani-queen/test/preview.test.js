@@ -2,15 +2,18 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 
-test('missing LINE credentials block production and leave only preview health available', async () => {
-  process.env.DENO_DEPLOY = 'true';
-  delete process.env.CHANNEL_ACCESS_TOKEN;
-  delete process.env.CHANNEL_SECRET;
-  for (const timeline of ['production', '', 'unknown']) {
-    process.env.DENO_TIMELINE = timeline;
-    assert.throws(() => require('../index'), /CHANNEL_ACCESS_TOKEN, CHANNEL_SECRET/);
-  }
-  for (const timeline of ['preview/123', 'git-branch/main']) {
+test('warm-up works but LINE routes stay closed with incomplete credentials on every timeline', async () => {
+  for (const [timeline, token, secret] of [
+    ['production', 'test-token', ''],
+    ['production', '   ', 'test-secret'],
+    ['unknown', 'YOUR_TOKEN', 'test-secret'],
+    ['preview/123', '', ''],
+    ['git-branch/main', '', ''],
+    ['', '', '']
+  ]) {
+    process.env.DENO_DEPLOY = timeline ? 'true' : '';
+    process.env.CHANNEL_ACCESS_TOKEN = token;
+    process.env.CHANNEL_SECRET = secret;
     process.env.DENO_TIMELINE = timeline;
     delete require.cache[require.resolve('../index')];
     const server = require('../index').app.listen(0, '127.0.0.1');
@@ -19,7 +22,9 @@ test('missing LINE credentials block production and leave only preview health av
       const base = 'http://127.0.0.1:' + server.address().port;
       const health = await fetch(base);
       assert.equal(health.status, 200);
-      assert.match(await health.text(), /LINE is disabled/);
+      const body = await health.text();
+      assert.match(body, /LINE is disabled/);
+      assert.doesNotMatch(body, /test-token|test-secret/);
       for (const path of ['/webhook', '/reader/resolve']) {
         assert.equal((await fetch(base + path, { method: 'POST' })).status, 503);
       }
