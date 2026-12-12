@@ -22,7 +22,7 @@ function createReaderLink({ deno = globalThis.Deno, env = process.env, now = Dat
   }
   return {
     async observe(event) {
-      const guard = /^\/guard\s+(on|off|status)$/i.exec(event?.message?.text || '');
+      const guard = /^\/guard\s+(on|off|status|enforce|alerts)$/i.exec(event?.message?.text || '');
       if (event?.type !== 'message' || event.source?.type !== 'group' || event.message?.type !== 'text' ||
           (!guard && !/^(?:\/reader|\/avi\s+seen)\s+(on|off|status|list|link)(?:\s|$)/i.test(event.message.text || '')) ||
           !/^\d{1,30}$/.test(event.message.id || '') || !event.source.userId) return;
@@ -71,7 +71,7 @@ function createReaderLink({ deno = globalThis.Deno, env = process.env, now = Dat
       if (authorized && value.action === 'on' && admins.greetings) {
         return { ...value, authorized, greetings: await admins.greetings(value.groupId) };
       }
-      return { ...value, authorized };
+      return { ...value, authorized, mainOwner: owner(value.userId) };
     }
   };
 }

@@ -12,7 +12,13 @@ if (!credentials.CHANNEL_ACCESS_TOKEN) throw new Error('Configure the local .env
 const makeBridge = () => createAviBridge({ token: credentials.CHANNEL_ACCESS_TOKEN,
   baseUrl: 'https://bots-63.mariamrm.deno.net' });
 const key = crypto.randomUUID();
-const guards = createGroupGuards(makeBridge);
+const guards = createGroupGuards(makeBridge, {
+  self: () => selfId,
+  chat: (chatMid: string) => client!.base.talk.getChat({ chatMid, withMembers: true, withInvitees: false }),
+  remove: (chatMid: string, actor: string) => client!.base.talk.deleteOtherFromChat({
+    request: { reqSeq: 0, chatMid, targetUserMids: [actor] }
+  })
+});
 let bridge = makeBridge();
 let client: Client | undefined;
 let busy = false;
@@ -121,6 +127,7 @@ const html = `<!doctype html><html><meta charset="utf-8"><title>Avi reader test<
 <button id="login">Log in with the new account</button><p id="status"></p><p id="account"></p><img id="qr" hidden><p id="pin"></p>
 <select id="groups"><option value="">Select your group</option></select><br><button id="start">Select group</button><button id="stop">Stop all groups</button>
 <h2>Group guard</h2><p id="active"></p>
+<p>Only the owner can send <b>/guard enforce</b> to request automatic removal after a verified non-admin kicks someone. First pair each member using the code and a real mention from the owner. Unknown users trigger alerts only. Use <b>/guard alerts</b> to disable automatic removal.</p>
 <p>For each group, select it and send its pairing command as an Avi admin without a mention. Send <b>/guard on</b>. Earlier guards stay active. Use <b>/guard status</b> or <b>/guard off</b> in that group. Unofficial login risks account suspension.</p>
 <p>Copy the command below for the selected group. A mention is optional for guard alerts.</p><input id="pair" readonly style="width:100%;font:16px monospace;padding:10px"><button id="copy">Copy pairing command</button>
 <ol><li>Log in with the reader account, select a group containing Avi, and press Select group.</li><li>Send the pairing command above with <b>@person</b>, selecting a real LINE mention. Repeat with other people you want Avi to mention once per local login. Avi should confirm Linked users.</li><li>Send <b>/avi seen on</b> as an Avi admin. Avi must reply with Seen Mode enabled.</li><li>Have a linked person open that new message without typing. If their read event arrives, Avi sends <b>Hey @Name</b> once.</li><li>Use <b>/avi seen list</b>, <b>/avi seen status</b>, or <b>/avi seen off</b> as an Avi admin.</li></ol>
@@ -147,7 +154,7 @@ Deno.serve({ hostname: '127.0.0.1', port: Deno.args.includes('--free-port') ? 0 
   if (req.method === 'GET' && url.pathname === root) return new Response(html, { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });
   if (req.method === 'GET' && url.pathname === root+'state') return Response.json({ ...state, diagnostics, readerMode: readerMode.status, bridge: bridge.status,
     selectedName: state.groups.find(g => g.id === selected)?.name,
-    active: state.groups.filter(g => guards.get(g.id)?.guard.enabled).map(g => g.name) }, { headers });
+    active: state.groups.filter(g => guards.get(g.id)?.guard.enabled).map(g => g.name + (guards.get(g.id)?.guard.enforcing ? ' (auto-removal)' : ' (alerts)')) }, { headers });
   if (req.method !== 'POST' || req.headers.get('origin') !== url.origin) return new Response('Forbidden', { status: 403 });
   if (url.pathname === root+'login') void login();
   else if (url.pathname === root+'start') {

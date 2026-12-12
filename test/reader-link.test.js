@@ -152,3 +152,27 @@ test('guard alerts require pairing and admin authorization, filter events and re
   guard.reset();
   assert.equal(guard.enabled, false);
 });
+test('only owner-paired actors qualify and a fresh role check is required every time', async () => {
+  const { createAviBridge } = await import('../experiments/reader/avi-bridge.mjs');
+  let allowed = true;
+  const bridge = createAviBridge({ token: 'test', baseUrl: 'https://example.test',
+    request: async (_, options) => {
+      const input = JSON.parse(options.body);
+      assert.equal(input.action, 'removal-check');
+      assert.equal(input.userId, reader);
+      assert.equal(input.groupId, group);
+      return Response.json({ ...input, allowed });
+    } });
+  const msg = { from: 'me', id: '123', text: '/reader link @Name',
+    contentMetadata: { MENTION: JSON.stringify({ MENTIONEES: [{ S: '13', E: '18', M: 'actor' }] }) } };
+  const observation = { action: 'link', groupId: group, userId: ownerId, authorized: true,
+    messageId: '123', mentions: event().message.mention.mentionees };
+  bridge.identity.observe(msg, observation);
+  assert.equal(await bridge.canRemove('actor'), false);
+  bridge.identity.observe(msg, { ...observation, mainOwner: true });
+  assert.equal(await bridge.canRemove('actor'), true);
+  allowed = false;
+  assert.equal(await bridge.canRemove('actor'), false);
+  bridge.reset();
+  assert.equal(await bridge.canRemove('actor'), false);
+});

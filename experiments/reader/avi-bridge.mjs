@@ -6,8 +6,10 @@ const fingerprint = message => ({ timestamp: Number(message.createdTime), comman
 export function createIdentityLink() {
   let group = '';
   const users = new Map();
+  const ownerLinks = new Set();
   return {
-    reset() { group = ''; users.clear(); },
+    reset() { group = ''; users.clear(); ownerLinks.clear(); },
+    ownerLinked(id) { return ownerLinks.has(id) && users.has(id); },
     get group() { return group; },
     get size() { return users.size; },
     user(id) { return users.get(id); },
@@ -33,6 +35,10 @@ export function createIdentityLink() {
         if (users.has(privateId) && users.get(privateId) !== officialId) throw new Error('User identity conflict');
       }
       group = observation.groupId;
+      if (observation.mainOwner === true && observation.action === 'link' &&
+          (sameFingerprint || String(message.id) === observation.messageId)) {
+        for (const [id] of additions) ownerLinks.add(id);
+      }
       for (const [privateId, officialId] of additions) if (users.size < 1000) users.set(privateId, officialId);
     }
   };
@@ -63,7 +69,7 @@ export function createAviBridge({ token, baseUrl, request = fetch, now = Date.no
   const status = { linkedUsers: 0, groupLinked: false, lastError: '', sentByAvi: 0, pairCommand: '/reader link ' + pairCode };
   async function observe(message) {
     const version = generation;
-    if (!/^\/guard\s+(on|off|status)$/i.test(message.text || '') &&
+    if (!/^\/guard\s+(on|off|status|enforce|alerts)$/i.test(message.text || '') &&
         !/^(?:\/reader|\/avi\s+seen)\s+(on|off|status|list|link)(?:\s|$)/i.test(message.text || '')) return null;
     const pairing = message.text.trim().startsWith('/reader link ' + pairCode + ' ') || message.text.trim() === '/reader link ' + pairCode;
     if (!pairing && !identity.user(message.from)) {
@@ -108,7 +114,22 @@ export function createAviBridge({ token, baseUrl, request = fetch, now = Date.no
     status.sentByAvi++; status.lastError = '';
     return { id: result.sentMessages?.[0]?.id };
   }
-  return { identity, status, observe, send, reset() {
+  async function canRemove(actor) {
+    const groupId = identity.group, userId = identity.user(actor);
+    if (!groupId || !identity.ownerLinked(actor)) return false;
+    const body = JSON.stringify({ action: 'removal-check', groupId, userId });
+    const timestamp = String(now());
+    const signature = createHmac('sha256', token).update('avi-reader-link:v1\n' + timestamp + '\n' + body).digest('hex');
+    const response = await request(baseUrl + '/reader/resolve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-avi-reader-time': timestamp, 'x-avi-reader-signature': signature },
+      body, signal: AbortSignal.timeout(5000), redirect: 'error'
+    });
+    if (!response.ok) return false;
+    const result = await response.json();
+    return result.allowed === true && result.groupId === groupId && result.userId === userId &&
+      identity.group === groupId && identity.user(actor) === userId && identity.ownerLinked(actor);
+  }
+  return { identity, status, observe, send, canRemove, reset() {
     generation++;
     pairCode = randomBytes(12).toString('hex'); status.pairCommand = '/reader link ' + pairCode;
     identity.reset(); Object.assign(status, { linkedUsers: 0, groupLinked: false, lastError: '', sentByAvi: 0 });

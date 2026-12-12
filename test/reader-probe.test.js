@@ -40,3 +40,39 @@ test('multiple guards keep alerts, authorization, cooldown and stop controls sep
   assert.equal(b.guard.enabled, false);
   assert.equal(groups.get('a'), undefined);
 });
+test('enforcement is opt-in and only targets a verified current non-admin once', async () => {
+  const { createGuard } = await import('../experiments/reader/guard.mjs');
+  const actor = 'u' + '1'.repeat(32), victim = 'u' + '2'.repeat(32);
+  const removed = [];
+  let allowed = false;
+  const members = { [actor]: 100 };
+  const guard = createGuard(async () => {}, () => 30000, {
+    self: () => 'me',
+    chat: async chatMid => ({ chatMid, extra: { groupExtra: { memberMids: members } } }),
+    canRemove: async () => { if (allowed === null) throw Error(); return allowed; },
+    remove: async (...args) => removed.push(args)
+  });
+  const command = (action, mainOwner = false) => guard.command('g', { authorized: true, mainOwner, action });
+  const kick = (patch = {}) => guard.event({ type: 133, param1: 'g', param2: actor, param3: victim, createdTime: 30000, ...patch });
+  await command('guard-on');
+  await command('guard-enforce');
+  assert.equal(guard.enforcing, false);
+  await command('guard-enforce', true);
+  await kick();
+  allowed = null;
+  await kick();
+  allowed = true;
+  await kick({ createdTime: 1 });
+  await kick({ param1: 'other' });
+  await kick({ param2: victim, param3: actor });
+  await kick({ type: 124 });
+  members[victim] = 50;
+  await kick();
+  delete members[victim];
+  assert.deepEqual(removed, []);
+  await kick();
+  await kick({ type: 19 });
+  assert.deepEqual(removed, [['g', actor]]);
+  await command('guard-alerts');
+  assert.equal(guard.enforcing, false);
+});

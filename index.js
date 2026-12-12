@@ -18,7 +18,9 @@ for (const [name, value] of Object.entries({ CHANNEL_ACCESS_TOKEN, CHANNEL_SECRE
 }
 
 const { createModeration } = require('./moderation');
-const moderation = createModeration({ reply: replyMessage, api: lineApi });
+const roles = require('./seen-store').createSeenStore();
+const { isMainOwner } = require('./owner');
+const moderation = createModeration({ reply: replyMessage, api: lineApi, seenStore: roles });
 const { createReaderLink, validRequest } = require('./reader-link');
 const readerLink = createReaderLink();
 
@@ -28,6 +30,18 @@ app.post('/reader/resolve', express.raw({ type: 'application/json', limit: '2kb'
   if (!validRequest(req.body, req.headers['x-avi-reader-time'], req.headers['x-avi-reader-signature'], CHANNEL_ACCESS_TOKEN)) return res.sendStatus(401);
   let id, input;
   try { input = JSON.parse(req.body.toString()); id = input.messageId; } catch { return res.sendStatus(400); }
+  if (input.action === 'removal-check') {
+    if (process.env.SEEN_STORAGE !== 'deno-kv' || !globalThis.Deno?.openKv) return res.sendStatus(503);
+    const { groupId, userId } = input;
+    if (typeof groupId !== 'string' || typeof userId !== 'string' ||
+        !/^C[0-9a-f]{32}$/.test(groupId) || !/^U[0-9a-f]{32}$/.test(userId)) return res.sendStatus(400);
+    try {
+      const profile = await lineApi(`/group/${groupId}/member/${userId}`);
+      if (profile.userId !== userId) return res.sendStatus(409);
+      const allowed = !isMainOwner(userId) && !(await roles.isAdmin(groupId, userId));
+      return res.json({ groupId, userId, allowed });
+    } catch { return res.sendStatus(503); }
+  }
   if (typeof id !== 'string' || !/^\d{1,30}$/.test(id)) return res.sendStatus(400);
   const fingerprint = Number.isSafeInteger(input.timestamp) && input.timestamp > 0 && /^[a-f0-9]{64}$/.test(input.commandHash || '')
     ? { timestamp: input.timestamp, commandHash: input.commandHash } : undefined;
